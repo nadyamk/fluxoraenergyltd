@@ -133,11 +133,12 @@
             <button onclick="appendNumber('1')">1</button>
             <button onclick="appendNumber('2')">2</button>
             <button onclick="appendNumber('3')">3</button>
-            <button class="operator" onclick="appendOperator('.')">.
-            </button>
+            <!-- DOT should append to number, not be an operator -->
+            <button onclick="appendNumber('.')">.</button>
             
             <button onclick="appendNumber('0')">0</button>
-            <button class="operator" onclick="appendOperator('%')">%</button>
+            <!-- Percent handled separately -->
+            <button class="operator" onclick="handlePercent()">%</button>
             <button class="equals" onclick="calculate()">=</button>
         </div>
     </div>
@@ -154,8 +155,17 @@
         }
 
         function appendNumber(num) {
+            // If previous result was an error, reset
+            if (currentValue === 'Error') {
+                currentValue = (num === '.') ? '0.' : num;
+                shouldResetDisplay = false;
+                updateDisplay();
+                return;
+            }
+
             if (shouldResetDisplay) {
-                currentValue = num;
+                // start a new number after an operator
+                currentValue = (num === '.') ? '0.' : num;
                 shouldResetDisplay = false;
             } else {
                 if (currentValue === '0' && num !== '.') {
@@ -170,6 +180,12 @@
         }
 
         function appendOperator(op) {
+            // If we currently show an error, reset to 0
+            if (currentValue === 'Error') {
+                currentValue = '0';
+                previousValue = '';
+            }
+
             if (operator !== null && !shouldResetDisplay) {
                 calculate();
             }
@@ -187,6 +203,13 @@
             const prev = parseFloat(previousValue);
             const current = parseFloat(currentValue);
 
+            if (isNaN(prev) || isNaN(current)) {
+                currentValue = 'Error';
+                updateDisplay();
+                operator = null;
+                return;
+            }
+
             switch (operator) {
                 case '+':
                     result = prev + current;
@@ -198,16 +221,26 @@
                     result = prev * current;
                     break;
                 case '/':
-                    result = current !== 0 ? prev / current : 'Error';
-                    break;
-                case '%':
-                    result = prev % current;
+                    if (current === 0) {
+                        currentValue = 'Error';
+                        updateDisplay();
+                        operator = null;
+                        return;
+                    }
+                    result = prev / current;
                     break;
                 default:
                     return;
             }
 
-            currentValue = result.toString();
+            // Format result: remove unnecessary decimals (e.g., 2.000 -> 2)
+            if (Number.isFinite(result)) {
+                // Limit to reasonable number of decimals
+                currentValue = parseFloat(result.toFixed(12)).toString();
+            } else {
+                currentValue = 'Error';
+            }
+
             operator = null;
             shouldResetDisplay = true;
             updateDisplay();
@@ -222,10 +255,32 @@
         }
 
         function deleteLastChar() {
+            if (currentValue === 'Error') {
+                currentValue = '0';
+                updateDisplay();
+                return;
+            }
             if (currentValue.length > 1) {
                 currentValue = currentValue.slice(0, -1);
             } else {
                 currentValue = '0';
+            }
+            updateDisplay();
+        }
+
+        function handlePercent() {
+            // If we have an operator and a previous value, compute prev * current / 100
+            const current = parseFloat(currentValue);
+            if (isNaN(current)) return;
+
+            if (operator !== null && previousValue !== '') {
+                const prev = parseFloat(previousValue);
+                if (isNaN(prev)) return;
+                const result = (prev * current) / 100;
+                currentValue = parseFloat(result.toFixed(12)).toString();
+            } else {
+                // simple percent of current number
+                currentValue = parseFloat((current / 100).toFixed(12)).toString();
             }
             updateDisplay();
         }
